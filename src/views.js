@@ -1,7 +1,5 @@
-// The dashboard's pages.
-
-export function escapeHtml(value) {
-  return String(value ?? "")
+export function escapeHtml(str) {
+  return String(str ?? "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -9,191 +7,449 @@ export function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
-const STYLE = `
-:root { color-scheme: dark; }
-* { box-sizing: border-box; }
-body {
-  margin: 0; padding: 40px 20px 64px;
-  background: #0b0b0f; color: #e7e7ea;
-  font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-.wrap { max-width: 640px; margin: 0 auto; }
-h1 { font-size: 26px; font-weight: 600; margin: 0 0 6px; letter-spacing: -0.01em; }
-h2 { font-size: 16px; font-weight: 600; margin: 0 0 14px; }
-.sub { color: #8b8b95; font-size: 14px; margin: 0 0 28px; }
-.card { background: #131318; border: 1px solid #23232c; border-radius: 14px; padding: 20px; }
-.card + .card { margin-top: 14px; }
-a.card { display: flex; align-items: center; gap: 13px; text-decoration: none; color: inherit; padding: 15px 18px; }
-a.card:hover { border-color: #0ea5e955; background: #16161d; }
-.avatar {
-  width: 40px; height: 40px; border-radius: 12px; flex: none;
-  background: #23232c; display: grid; place-items: center;
-  font-weight: 600; font-size: 15px; color: #a1a1ab; overflow: hidden;
-}
-.avatar img { width: 100%; height: 100%; display: block; }
-.grow { min-width: 0; flex: 1; }
-.guild-name { font-weight: 600; overflow-wrap: anywhere; }
-.guild-meta { color: #8b8b95; font-size: 13px; }
-.chev { color: #5c5c66; flex: none; }
-label { display: block; font-size: 14px; font-weight: 500; margin: 0 0 6px; }
-.hint { color: #8b8b95; font-weight: 400; font-size: 13px; }
-select, textarea, input {
-  width: 100%; background: #0f0f14; color: #e7e7ea;
-  border: 1px solid #2c2c36; border-radius: 9px;
-  padding: 10px 12px; font: inherit; font-size: 15px;
-}
-select:focus, textarea:focus { outline: 2px solid #0ea5e9; outline-offset: -1px; border-color: transparent; }
-textarea { min-height: 92px; resize: vertical; }
-.field + .field { margin-top: 18px; }
-button, .btn {
-  display: inline-block; background: #0ea5e9; color: #04131c; border: 0;
-  border-radius: 9px; padding: 11px 18px; text-decoration: none;
-  font: inherit; font-weight: 600; cursor: pointer;
-}
-button:hover, .btn:hover { background: #38bdf8; }
-button.ghost, .btn.ghost { background: #23232c; color: #e7e7ea; }
-button.ghost:hover, .btn.ghost:hover { background: #2f2f3a; }
-.actions { margin-top: 22px; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-.banner { border-radius: 11px; padding: 13px 15px; font-size: 14px; margin: 0 0 20px; }
-.banner.ok { background: #4ade801a; border: 1px solid #4ade8040; color: #86efac; }
-.banner.bad { background: #f871711a; border: 1px solid #f8717140; color: #fca5a5; }
-.topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
-.back { color: #8b8b95; font-size: 14px; text-decoration: none; }
-.back:hover { color: #c9c9d1; }
-code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #1d1d24; padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
-.tokens { color: #8b8b95; font-size: 13px; margin: 8px 0 0; }
-.empty { color: #8b8b95; text-align: center; padding: 22px 0; }
-footer { margin-top: 32px; text-align: center; color: #6b6b75; font-size: 13px; }
-footer a { color: #8b8b95; }
-@media (max-width: 480px) { body { padding: 28px 14px 48px; } }
+const BASE_STYLES = `
+  :root {
+    --bg: #09090b;
+    --surface: #121216;
+    --surface-2: #18181f;
+    --border: #272730;
+    --text: #f4f4f5;
+    --muted: #8e8e9a;
+    --crimson: #dc2626;
+    --crimson-glow: rgba(220, 38, 38, 0.25);
+    --crimson-soft: rgba(220, 38, 38, 0.14);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+  /* Loading Splash Overlay */
+  #loader {
+    position: fixed;
+    inset: 0;
+    background: #070709;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 9999;
+    transition: opacity 0.35s ease, visibility 0.35s ease;
+  }
+  #loader.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+  .loader-track {
+    width: min(320px, 76vw);
+    height: 3px;
+    background: #1f1f26;
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .loader-fill {
+    height: 100%;
+    width: 35%;
+    background: linear-gradient(90deg, #991b1b, #ef4444);
+    box-shadow: 0 0 12px var(--crimson);
+    border-radius: 99px;
+    animation: loadBar 0.85s ease-out forwards;
+  }
+  @keyframes loadBar {
+    0% { width: 15%; }
+    60% { width: 78%; }
+    100% { width: 100%; }
+  }
+  .loader-text {
+    font-size: 11px;
+    letter-spacing: 0.28em;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  /* Top Navbar */
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px 16px;
+    background: rgba(13, 13, 17, 0.92);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .guild-avatar {
+    width: 32px; height: 32px; border-radius: 50%;
+    background: var(--surface-2); border: 1px solid var(--border);
+    display: grid; place-items: center; font-weight: 700; font-size: 13px;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .guild-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .guild-title {
+    font-size: 14px; font-weight: 700; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; max-width: 150px;
+  }
+  .pill-badge {
+    background: var(--crimson-soft);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    padding: 4px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .icon-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 7px 11px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .icon-btn.danger { color: #f87171; border-color: rgba(220, 38, 38, 0.35); }
+  /* Layout */
+  .container { max-width: 680px; margin: 0 auto; padding: 20px 16px 64px; }
+  .section-head { margin-bottom: 18px; }
+  .section-head h1 {
+    font-size: 20px; font-weight: 800; letter-spacing: 0.06em;
+    text-transform: uppercase; margin-bottom: 4px;
+  }
+  .section-head p { font-size: 13px; color: var(--muted); }
+  /* Tabs */
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+  .tab-btn {
+    flex: 1; padding: 10px; border-radius: 10px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted); font-weight: 700; font-size: 12px;
+    letter-spacing: 0.06em; text-transform: uppercase; cursor: pointer;
+  }
+  .tab-btn.active {
+    background: var(--crimson-soft);
+    border-color: var(--crimson);
+    color: #fff;
+    box-shadow: 0 0 18px var(--crimson-glow);
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  /* Cards & Controls */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 18px;
+    margin-bottom: 16px;
+  }
+  .card-title { font-size: 16px; font-weight: 700; margin-bottom: 14px; }
+  .sub-panel {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  .toggle-label { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 800; letter-spacing: 0.05em; }
+  .free-tag {
+    font-size: 10px; font-weight: 800; padding: 2px 6px; border-radius: 5px;
+    background: rgba(255,255,255,0.08); color: var(--muted);
+  }
+  .help-text { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  /* Switch */
+  .switch { position: relative; display: inline-block; width: 44px; height: 24px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; cursor: pointer; inset: 0;
+    background: #2b2b36; border-radius: 99px; transition: 0.2s;
+  }
+  .slider::before {
+    content: ""; position: absolute; height: 18px; width: 18px;
+    left: 3px; bottom: 3px; background: #fff; border-radius: 50%; transition: 0.2s;
+  }
+  .switch input:checked + .slider { background: var(--crimson); box-shadow: 0 0 10px var(--crimson-glow); }
+  .switch input:checked + .slider::before { transform: translateX(20px); }
+  /* Form Fields */
+  .field { margin-top: 14px; }
+  .field label { display: block; font-size: 12.5px; font-weight: 600; color: #d4d4d8; margin-bottom: 6px; }
+  input[type="number"], select, textarea {
+    width: 100%; background: #0c0c10; color: var(--text);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 11px 12px; font-size: 14px; outline: none;
+  }
+  input[type="number"]:focus, select:focus, textarea:focus {
+    border-color: var(--crimson);
+    box-shadow: 0 0 0 2px var(--crimson-glow);
+  }
+  .btn-primary {
+    width: 100%; padding: 13px; border: none; border-radius: 10px;
+    background: linear-gradient(135deg, #dc2626, #991b1b);
+    color: #fff; font-size: 14px; font-weight: 700; letter-spacing: 0.04em;
+    cursor: pointer; box-shadow: 0 6px 20px var(--crimson-glow);
+  }
+  .btn-primary:active { transform: scale(0.99); }
+  .toast {
+    background: rgba(22, 163, 74, 0.15); border: 1px solid rgba(34, 197, 94, 0.4);
+    color: #86efac; padding: 10px 14px; border-radius: 10px;
+    font-size: 13px; font-weight: 600; margin-bottom: 16px;
+  }
+  .server-card {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--surface); border: 1px solid var(--border);
+    padding: 14px 16px; border-radius: 12px; margin-bottom: 10px;
+    text-decoration: none; color: var(--text);
+  }
+  .server-card:hover { border-color: var(--crimson); }
 `;
 
-function layout({ title, body }) {
-  return `<!doctype html>
+function layout(title, body, topbarHtml = "") {
+  return `<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex">
-<title>${escapeHtml(title)}</title>
-<style>${STYLE}</style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(title)}</title>
+  <style>${BASE_STYLES}</style>
 </head>
-<body><div class="wrap">${body}
-<footer>Hosted on <a href="https://fadehost.com" rel="noreferrer">FadeHost</a></footer>
-</div></body>
+<body>
+  <div id="loader">
+    <div class="loader-track"><div class="loader-fill"></div></div>
+    <div class="loader-text">LOADING DASHBOARD</div>
+  </div>
+  ${topbarHtml}
+  <main class="container">${body}</main>
+  <script>
+    window.addEventListener("load", () => {
+      setTimeout(() => document.getElementById("loader")?.classList.add("hidden"), 450);
+    });
+  </script>
+</body>
 </html>`;
 }
 
-/** The signed-out page. */
-export function loginPage({ botName, error = null, ready = true, redirectUri = null }) {
-  const body = ready
-    ? `<div class="card">
-  <h2>Sign in to change the settings</h2>
-  <p class="sub" style="margin:0 0 18px">You will only see the servers you run and the bot is in.</p>
-  <a class="btn" href="/login">Sign in with Discord</a>
-</div>`
-    : `<div class="card">
-  <h2>The dashboard needs a web address</h2>
-  <p class="sub" style="margin:0">Turn on the web address for this app in the FadeHost panel and restart it.
-  The bot half is already running: it just has nowhere to put the dashboard yet.</p>
-</div>`;
-
-  return layout({
-    title: botName ? `${botName} dashboard` : "Bot dashboard",
-    body: `<h1>${escapeHtml(botName || "Bot")} dashboard</h1>
-<p class="sub">Welcome messages and a channel log, set up here instead of with slash commands.</p>
-${error ? `<div class="banner bad">${escapeHtml(error)}</div>` : ""}
-${body}
-${redirectUri ? `<p class="tokens">Redirect URL for the Developer Portal: <code>${escapeHtml(redirectUri)}</code></p>` : ""}`,
-  });
+export function loginPage({ botName = "System Bot", ready = true } = {}) {
+  const body = `
+    <div class="card" style="margin-top: 12vh; text-align: center; padding: 28px 20px;">
+      <div class="pill-badge" style="display:inline-block; margin-bottom: 12px;">CONTROL PANEL</div>
+      <h1 style="font-size: 22px; font-weight: 800; margin-bottom: 8px;">${escapeHtml(botName)}</h1>
+      <p style="font-size: 13.5px; color: var(--muted); margin-bottom: 22px;">
+        Anti-raid defense, server security, welcome messages, and audit logging.
+      </p>
+      ${
+        ready
+          ? `<a href="/login" class="btn-primary" style="display:block; text-decoration:none;">Sign in with Discord</a>`
+          : `<p style="color:#f87171; font-size:13px;">Missing DISCORD_CLIENT_ID, DISCORD_CLIENT_SECRET, or web address.</p>`
+      }
+    </div>`;
+  return layout(`${botName} — Login`, body);
 }
 
-/** The list of servers somebody can configure. */
-export function guildListPage({ user, guilds, csrf, inviteUrl }) {
-  const body = guilds.length
-    ? guilds.map(guildRow).join("")
-    : `<div class="card"><div class="empty">
-  <p style="margin:0 0 14px">None of the servers you run have this bot in them yet.</p>
-  <a class="btn" href="${escapeHtml(inviteUrl)}" rel="noreferrer">Invite the bot</a>
-</div></div>`;
+export function serversPage({ user, guilds = [] }) {
+  const topbar = `
+    <header class="topbar">
+      <div class="brand-group">
+        <span class="pill-badge">DASHBOARD</span>
+        <span class="guild-title">${escapeHtml(user?.username || "Admin")}</span>
+      </div>
+      <form method="POST" action="/logout"><button class="icon-btn danger" type="submit">Sign out</button></form>
+    </header>`;
 
-  return layout({
-    title: "Your servers",
-    body: `<div class="topbar">
-  <div><h1>Your servers</h1><p class="sub" style="margin:0">Signed in as ${escapeHtml(user.username)}</p></div>
-  <form method="post" action="/logout">
-    <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
-    <button class="ghost" type="submit">Sign out</button>
-  </form>
-</div>
-<div style="margin-top:22px">${body}</div>`,
-  });
+  const list = guilds.length
+    ? guilds
+        .map(
+          (g) => `
+      <a class="server-card" href="/guild/${escapeHtml(g.id)}">
+        <div class="brand-group">
+          <div class="guild-avatar">${escapeHtml((g.name || "S")[0])}</div>
+          <div>
+            <div style="font-weight:700; font-size:14.5px;">${escapeHtml(g.name)}</div>
+            <div style="font-size:12px; color:var(--muted);">Manage Security & Modules</div>
+          </div>
+        </div>
+        <span style="color:#f87171; font-weight:700;">&rarr;</span>
+      </a>`
+        )
+        .join("")
+    : `<div class="card"><p style="color:var(--muted); font-size:13.5px;">No mutual servers found where you have Manage Server / Administrator permissions.</p></div>`;
+
+  return layout(
+    "Select Server",
+    `<div class="section-head"><h1>Your Servers</h1><p>Select a server to configure protection and modules.</p></div>${list}`,
+    topbar
+  );
 }
 
-function guildRow(guild) {
-  const icon = guild.icon
-    ? `<img src="https://cdn.discordapp.com/icons/${encodeURIComponent(guild.id)}/${encodeURIComponent(guild.icon)}.png?size=80" alt="">`
-    : escapeHtml(guild.name.slice(0, 2).toUpperCase());
+export function guildPage({ guild, channels = [], roles = [], settings, saved = false }) {
+  const sec = settings.security;
 
-  return `<a class="card" href="/g/${encodeURIComponent(guild.id)}">
-  <span class="avatar">${icon}</span>
-  <span class="grow"><span class="guild-name">${escapeHtml(guild.name)}</span></span>
-  <span class="chev">&rsaquo;</span>
-</a>`;
-}
+  const topbar = `
+    <header class="topbar">
+      <div class="brand-group">
+        <a href="/servers" class="icon-btn" title="All Servers">&#9776;</a>
+        <div class="guild-avatar">${escapeHtml((guild.name || "S")[0])}</div>
+        <span class="guild-title">${escapeHtml(guild.name)}</span>
+      </div>
+      <div class="brand-group">
+        <span class="pill-badge" id="active-pill">SECURITY</span>
+        <form method="POST" action="/logout"><button class="icon-btn danger" type="submit">Exit</button></form>
+      </div>
+    </header>`;
 
-/** One server's settings. */
-export function guildPage({ guild, settings, channels, csrf, saved = false, warning = null }) {
-  const options = (selected) =>
+  const channelOptions = (selectedId) =>
     [`<option value="">Off</option>`]
       .concat(
         channels.map(
-          (channel) =>
-            `<option value="${escapeHtml(channel.id)}"${channel.id === selected ? " selected" : ""}>#${escapeHtml(channel.name)}</option>`,
-        ),
+          (c) =>
+            `<option value="${escapeHtml(c.id)}" ${c.id === selectedId ? "selected" : ""}>#${escapeHtml(c.name)}</option>`
+        )
       )
       .join("");
 
-  return layout({
-    title: guild.name,
-    body: `<a class="back" href="/">&lsaquo; All servers</a>
-<h1 style="margin-top:10px">${escapeHtml(guild.name)}</h1>
-<p class="sub">Changes take effect straight away.</p>
-${saved ? `<div class="banner ok">Saved.</div>` : ""}
-${warning ? `<div class="banner bad">${escapeHtml(warning)}</div>` : ""}
-<form method="post" action="/g/${escapeHtml(guild.id)}">
-  <input type="hidden" name="csrf" value="${escapeHtml(csrf)}">
-  <div class="card">
-    <h2>Welcome</h2>
-    <div class="field">
-      <label for="welcomeChannelId">Channel <span class="hint">where new members are greeted</span></label>
-      <select id="welcomeChannelId" name="welcomeChannelId">${options(settings.welcomeChannelId)}</select>
-    </div>
-    <div class="field">
-      <label for="welcomeMessage">Message</label>
-      <textarea id="welcomeMessage" name="welcomeMessage" maxlength="1500">${escapeHtml(settings.welcomeMessage)}</textarea>
-      <p class="tokens"><code>{user}</code> mentions them · <code>{username}</code> their name ·
-        <code>{server}</code> this server · <code>{count}</code> how many members there are now</p>
-    </div>
-  </div>
-  <div class="card">
-    <h2>Log</h2>
-    <div class="field">
-      <label for="logChannelId">Channel <span class="hint">joins, leaves, edited and deleted messages</span></label>
-      <select id="logChannelId" name="logChannelId">${options(settings.logChannelId)}</select>
-    </div>
-  </div>
-  <div class="actions"><button type="submit">Save</button></div>
-</form>`,
-  });
-}
+  const roleOptions = (selectedId) =>
+    [`<option value="">Pick a quarantine role...</option>`]
+      .concat(
+        roles.map(
+          (r) =>
+            `<option value="${escapeHtml(r.id)}" ${r.id === selectedId ? "selected" : ""}>@${escapeHtml(r.name)}</option>`
+        )
+      )
+      .join("");
 
-/** Something went wrong and there is nothing to show. */
-export function errorPage({ title, message }) {
-  return layout({
-    title,
-    body: `<h1>${escapeHtml(title)}</h1>
-<div class="banner bad">${escapeHtml(message)}</div>
-<a class="btn ghost" href="/">Back</a>`,
-  });
+  const body = `
+    ${saved ? `<div class="toast">&#10003; Configuration saved and applied to ${escapeHtml(guild.name)}.</div>` : ""}
+
+    <div class="tabs">
+      <button type="button" class="tab-btn active" data-tab="security">Security</button>
+      <button type="button" class="tab-btn" data-tab="general">Welcome & Logs</button>
+    </div>
+
+    <form method="POST" action="/guild/${escapeHtml(guild.id)}">
+      <!-- SECURITY TAB -->
+      <div class="tab-panel active" id="tab-security">
+        <div class="section-head">
+          <h1>SECURITY</h1>
+          <p>Anti-raid join defense and anti-nuke protection against rogue admins</p>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Anti-Raid &amp; Anti-Nuke</div>
+
+          <div class="sub-panel">
+            <div class="toggle-row">
+              <div class="toggle-label">
+                <span style="color:#f87171;">&#128737;</span>
+                <span>ANTI-RAID</span>
+                <span class="free-tag">FREE</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" name="antiRaidEnabled" ${sec.antiRaidEnabled ? "checked" : ""} />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <p class="help-text">Defends against mass fake-account join bursts. Automatically triggers mitigation when threshold is exceeded.</p>
+          </div>
+
+          <div class="field">
+            <label>Join burst count</label>
+            <input type="number" name="burstCount" min="2" max="100" value="${escapeHtml(sec.burstCount)}" />
+          </div>
+
+          <div class="field">
+            <label>In window (seconds)</label>
+            <input type="number" name="windowSeconds" min="2" max="300" value="${escapeHtml(sec.windowSeconds)}" />
+          </div>
+
+          <div class="field">
+            <label>Response</label>
+            <select name="response">
+              <option value="kick" ${sec.response === "kick" ? "selected" : ""}>Kick offenders</option>
+              <option value="ban" ${sec.response === "ban" ? "selected" : ""}>Ban offenders</option>
+              <option value="quarantine" ${sec.response === "quarantine" ? "selected" : ""}>Assign Quarantine Role</option>
+              <option value="lockdown" ${sec.response === "lockdown" ? "selected" : ""}>Lockdown Verification</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Quarantine role (for Quarantine response)</label>
+            <select name="quarantineRoleId">${roleOptions(sec.quarantineRoleId)}</select>
+          </div>
+
+          <div class="field">
+            <label>Lockdown duration (minutes)</label>
+            <input type="number" name="lockdownMinutes" min="1" max="1440" value="${escapeHtml(sec.lockdownMinutes)}" />
+          </div>
+
+          <div class="sub-panel" style="margin-top: 16px; margin-bottom: 0;">
+            <div class="toggle-row">
+              <div class="toggle-label">
+                <span style="color:#f87171;">&#128100;</span>
+                <span>NEW-ACCOUNT AGE GATE</span>
+              </div>
+              <label class="switch">
+                <input type="checkbox" name="newAccountGateEnabled" ${sec.newAccountGateEnabled ? "checked" : ""} />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="field">
+              <label>Minimum account age (days)</label>
+              <input type="number" name="minAccountAgeDays" min="1" max="365" value="${escapeHtml(sec.minAccountAgeDays)}" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- WELCOME & LOGS TAB -->
+      <div class="tab-panel" id="tab-general">
+        <div class="section-head">
+          <h1>WELCOME &amp; LOGS</h1>
+          <p>Automated member greetings and server audit logging</p>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Welcome Message</div>
+          <div class="field" style="margin-top:0;">
+            <label>Welcome Channel</label>
+            <select name="welcomeChannelId">${channelOptions(settings.welcomeChannelId)}</select>
+          </div>
+          <div class="field">
+            <label>Message Template</label>
+            <textarea name="welcomeMessage" rows="3">${escapeHtml(settings.welcomeMessage)}</textarea>
+            <p class="help-text">Variables: {user}, {username}, {server}, {count}</p>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Audit Log Channel</div>
+          <div class="field" style="margin-top:0;">
+            <label>Log Channel (joins, leaves, anti-raid alerts)</label>
+            <select name="logChannelId">${channelOptions(settings.logChannelId)}</select>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="btn-primary">Save Changes</button>
+    </form>
+
+    <script>
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+          btn.classList.add("active");
+          document.getElementById("tab-" + btn.dataset.tab).classList.add("active");
+          document.getElementById("active-pill").textContent = btn.textContent.toUpperCase();
+        });
+      });
+    </script>`;
+
+  return layout(`${guild.name} — Dashboard`, body, topbar);
 }
