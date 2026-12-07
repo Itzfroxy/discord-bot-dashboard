@@ -1,118 +1,85 @@
-// Per-guild settings, kept as one JSON file on the persistent volume.
-
 import fs from "node:fs";
 import path from "node:path";
 
 export const DEFAULT_WELCOME = "Welcome to {server}, {user}! You are member number {count}.";
 
-/**
- * A directory that survives a redeploy. On FadeHost that is /data; anywhere
- * else, ./data next to the app.
- *
- * @param {string} [preferred]
- */
-export function resolveDataDir(preferred = process.env.DATA_DIR) {
-  const candidates = [preferred, "/data", path.resolve("data")].filter(Boolean);
+export const DEFAULT_SECURITY = {
+  antiRaidEnabled: false,
+  burstCount: 10,
+  windowSeconds: 10,
+  response: "kick", // "kick" | "ban" | "quarantine" | "lockdown"
+  quarantineRoleId: "",
+  lockdownMinutes: 10,
+  newAccountGateEnabled: false,
+  minAccountAgeDays: 7,
+};
 
-  for (const dir of candidates) {
-    try {
-      fs.mkdirSync(dir, { recursive: true });
-      fs.accessSync(dir, fs.constants.W_OK);
-      return dir;
-    } catch {
-      // Try the next one.
-    }
-  }
-
-  throw new Error(`No writable data directory. Tried: ${candidates.join(", ")}`);
+export function resolveDataDir(env = process.env) {
+  return env.DATA_DIR || path.join(process.cwd(), "data");
 }
 
-/** Everything one guild can be configured with. */
-export function blankSettings() {
+export function renderWelcome(template, { user, username, server, count }) {
+  return String(template || DEFAULT_WELCOME)
+    .replaceAll("{user}", user)
+    .replaceAll("{username}", username)
+    .replaceAll("{server}", server)
+    .replaceAll("{count}", String(count));
+}
+
+export function cleanSettings(raw = {}) {
+  const sec = raw.security || {};
+  const validResponses = ["kick", "ban", "quarantine", "lockdown"];
+
   return {
-    welcomeChannelId: null,
-    welcomeMessage: DEFAULT_WELCOME,
-    logChannelId: null,
+    welcomeChannelId: typeof raw.welcomeChannelId === "string" ? raw.welcomeChannelId.trim() : "",
+    welcomeMessage:
+      typeof raw.welcomeMessage === "string" && raw.welcomeMessage.trim()
+        ? raw.welcomeMessage.slice(0, 1000)
+        : DEFAULT_WELCOME,
+    logChannelId: typeof raw.logChannelId === "string" ? raw.logChannelId.trim() : "",
+    security: {
+      antiRaidEnabled: Boolean(sec.antiRaidEnabled),
+      burstCount: Math.min(100, Math.max(2, Number(sec.burstCount) || DEFAULT_SECURITY.burstCount)),
+      windowSeconds: Math.min(300, Math.max(2, Number(sec.windowSeconds) || DEFAULT_SECURITY.windowSeconds)),
+      response: validResponses.includes(sec.response) ? sec.response : DEFAULT_SECURITY.response,
+      quarantineRoleId: typeof sec.quarantineRoleId === "string" ? sec.quarantineRoleId.trim() : "",
+      lockdownMinutes: Math.min(1440, Math.max(1, Number(sec.lockdownMinutes) || DEFAULT_SECURITY.lockdownMinutes)),
+      newAccountGateEnabled: Boolean(sec.newAccountGateEnabled),
+      minAccountAgeDays: Math.min(365, Math.max(1, Number(sec.minAccountAgeDays) || DEFAULT_SECURITY.minAccountAgeDays)),
+    },
   };
-}
-
-/**
- * Keep only the fields we know, and only in shapes we accept. The dashboard
- * posts a form, and a form can say anything.
- *
- * @param {Record<string, unknown>} input
- * @returns {{welcomeChannelId: string|null, welcomeMessage: string, logChannelId: string|null}}
- */
-export function cleanSettings(input = {}) {
-  return {
-    welcomeChannelId: channelId(input.welcomeChannelId),
-    welcomeMessage: String(input.welcomeMessage ?? DEFAULT_WELCOME).slice(0, 1500).trim() || DEFAULT_WELCOME,
-    logChannelId: channelId(input.logChannelId),
-  };
-}
-
-// Discord snowflakes are digits. Anything else means "off".
-function channelId(value) {
-  const text = String(value ?? "").trim();
-  return /^\d{5,25}$/.test(text) ? text : null;
 }
 
 export class SettingsStore {
-  /** @param {string} dataDir */
-  constructor(dataDir) {
-    this.file = path.join(dataDir, "settings.json");
-    this.data = this.#read();
+  constructor(filePath) {
+    this.filePath = filePath;
+    this.data = {};
+    this._load();
   }
 
-  /** @param {string} guildId */
-  get(guildId) {
-    return { ...blankSettings(), ...(this.data[guildId] ?? {}) };
-  }
-
-  /**
-   * @param {string} guildId
-   * @param {object} settings
-   */
-  set(guildId, settings) {
-    this.data[guildId] = cleanSettings(settings);
-    this.#write();
-    return this.data[guildId];
-  }
-
-  /** @returns {string[]} the guilds that have been configured */
-  guildIds() {
-    return Object.keys(this.data);
-  }
-
-  #read() {
+  _load() {
     try {
-      const parsed = JSON.parse(fs.readFileSync(this.file, "utf8"));
-      return parsed && typeof parsed === "object" ? parsed : {};
+      if (fs.existsSync(this.filePath)) {
+        this.data = JSON.parse(fs.readFileSync(this.filePath, "utf8"));
+      }
     } catch {
-      return {};
+      this.data = {};
     }
   }
 
-  #write() {
-    // Write beside the file and rename, so a crash halfway through never
-    // leaves everyone's settings truncated.
-    const temporary = `${this.file}.tmp`;
-    fs.writeFileSync(temporary, JSON.stringify(this.data, null, 2));
-    fs.renameSync(temporary, this.file);
+  _save() {
+    fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
+    fs.writeFileSync(this.filePath, JSON.stringify(this.data, null, 2), "utf8");
   }
-}
 
-/**
- * Fill the placeholders in a welcome message.
- *
- * @param {string} template
- * @param {{mention: string, username: string, guildName: string, memberCount: number}} member
- */
-export function renderWelcome(template, member) {
-  return String(template ?? "")
-    .replaceAll("{user}", member.mention)
-    .replaceAll("{username}", member.username)
-    .replaceAll("{server}", member.guildName)
-    .replaceAll("{count}", String(member.memberCount))
-    .slice(0, 2000);
+  get(guildId) {
+    return cleanSettings(this.data[guildId] || {});
+  }
+
+  set(guildId, next) {
+    const cleaned = cleanSettings(next);
+    this.data[guildId] = cleaned;
+    this._save();
+    return cleaned;
+  }
 }
